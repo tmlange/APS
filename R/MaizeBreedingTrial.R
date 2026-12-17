@@ -41,6 +41,10 @@
 #' @references This artificial data set was created for the APS package.
 #' @keywords datasets
 #'
+#' @usage
+#' phenotype
+#' genotype
+#'
 #' @examples
 #' head(phenotype)
 #' genotype[1:5,1:5]

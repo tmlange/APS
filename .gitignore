@@ -1,0 +1,13 @@
+# R session artefacts
+.Rhistory
+.Rapp.history
+.RData
+.Ruserdata
+.Rproj.user/
+
+# Build and check artefacts
+*.Rcheck/
+*.tar.gz
+
+# OS files
+.DS_Store

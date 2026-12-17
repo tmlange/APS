@@ -18,6 +18,7 @@ Created from the \code{genotype} and \code{phenotype} data sets
 }
 \usage{
 example_prediction_matrix
+example_prediction_space
 }
 \description{
 Precomputed prediction matrices generated from repeated predictions

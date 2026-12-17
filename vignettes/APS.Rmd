@@ -1,0 +1,196 @@
+---
+title: "Prediction stability with APS"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{Prediction stability with APS}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r setup, include = FALSE}
+knitr::opts_chunk$set(collapse = TRUE, comment = "#>")
+library(APS)
+```
+
+## What prediction stability means
+
+Many prediction models are non-deterministic: training the same algorithm twice
+on the same data can produce different models and therefore different
+predictions. APS quantifies how consistent those predictions are across
+repeated training and prediction runs.
+
+The input is a **prediction matrix**: one row per object, one column per
+repetition. For each object, APS measures the disagreement between its repeated
+predictions and compares it with the disagreement expected under a reference
+distribution.
+
+## Observed and expected instability
+
+Observed instability (`D_obs`) is the average pairwise disagreement of the
+repeated predictions for an object, averaged over objects. Expected instability
+(`D_exp`) is the disagreement expected under a reference distribution. The
+prediction stability is
+
+```
+stability <- 1 - D_obs / D_exp
+```
+
+A value of 1 means perfectly stable predictions, 0 means as unstable as the
+reference, and negative values mean more unstable than the reference.
+
+There are two choices of reference:
+
+- **Data-based stability (`phi`)**, from `calculate_phi()`: the reference is the
+  distribution of the training responses.
+- **Model-based stability (`psi`)**, from `calculate_psi()`: the reference is the
+  distribution of the model's out-of-sample predictions for the training
+  objects, supplied as a prediction space (for example OOB or cross-validated
+  predictions).
+
+## An example
+
+```{r metric}
+data(example_prediction_matrix)
+data(example_prediction_space)
+data(phenotype)
+
+y_training <- phenotype[1:200, 2]
+
+phi <- calculate_phi(example_prediction_matrix, y_training, scale = "metric")
+phi
+
+psi <- calculate_psi(
+  example_prediction_matrix,
+  example_prediction_space,
+  scale = "metric"
+)
+psi
+```
+
+The result is a list of class `prediction_stability`:
+
+```{r fields}
+names(phi)
+phi$prediction_stability
+```
+
+The fifth element, `object_stability`, contains one stability value per row of
+the prediction matrix. The vector keeps the row order and uses the row names, or
+`object_1`, `object_2`, ... when row names are absent. Objects excluded because
+they have fewer than two non-missing predictions remain in the vector as `NA`.
+A non-excluded object is also `NA` when its stability is undefined. In
+degenerate zero-expected-instability cases, the aggregate is not necessarily the
+mean of `object_stability`.
+
+```{r object-stability}
+phi$object_stability
+psi$object_stability
+```
+
+## Input requirements
+
+- `scale` must be exactly one of `"metric"`, `"ordinal"` or `"categorical"`;
+  partial matches and `NULL` are rejected.
+- `ordinal_levels` is required for the ordinal scale. It must contain at least
+  two unique, non-missing levels. Character, numeric and factor vectors are
+  accepted; for factors, the declared factor levels are used in their order.
+  The order in `ordinal_levels` defines the scale, regardless of the factor
+  levels of the prediction or training data.
+- For `phi`, `training_observations` must be a vector. Matrices and data frames
+  are rejected. `prediction_space` for `psi` may be a vector, matrix or data
+  frame.
+
+## The three scales
+
+The disagreement function depends on the measurement scale:
+
+- **Metric** (`"metric"`): numeric predictions. Instability is the variance of
+  the repeated predictions.
+- **Categorical** (`"categorical"`): unordered labels. Instability is the
+  probability that two distinct repeated predictions disagree, an unbiased
+  estimator of the Gini impurity.
+- **Ordinal** (`"ordinal"`): ordered labels. The `ordinal_levels` argument must
+  contain every level in the correct order. Disagreements between distant levels
+  are penalised more strongly, using the ordinal distance function from
+  Krippendorff's alpha.
+
+```{r categorical}
+prediction_cat <- matrix(
+  c(
+    "A", "A", "B", "A", "B",
+    "B", "A", "B", "A", "B"
+  ),
+  nrow = 2
+)
+training_cat <- c("A", "B", "A", "B")
+
+calculate_phi(prediction_cat, training_cat, scale = "categorical")
+```
+
+```{r ordinal}
+prediction_ord <- matrix(
+  c(
+    "low", "mid", "high", "low", "mid",
+    "mid", "low", "high", "mid", "low"
+  ),
+  nrow = 2
+)
+training_ord <- factor(
+  c("low", "mid", "high", "mid"),
+  levels = c("high", "mid", "low")
+)
+
+calculate_phi(
+  prediction_ord, training_ord,
+  scale = "ordinal",
+  ordinal_levels = c("low", "mid", "high")
+)
+```
+
+For ordinal data, the order comes from `ordinal_levels`, not from the factor
+levels of the training data. The factor above is deliberately ordered in reverse
+to illustrate this.
+
+## Missing values
+
+`NA` values in the prediction matrix are ignored within each object. An object
+is used only if at least two non-missing predictions remain; otherwise it is
+excluded with a warning and its entry in `object_stability` is `NA`. If no
+object is usable, APS raises an error. Numeric `Inf`, `-Inf` and `NaN` in
+`prediction_matrix` are rejected.
+
+## Degenerate expected instability
+
+If the expected instability is zero (or numerically indistinguishable from
+zero), the ratio is undefined. APS follows two conventions:
+
+- If both expected and observed instability are zero, the stability is set to
+  `1` with a warning (perfectly stable, but uninformative).
+- If the expected instability is zero and the observed instability is not, the
+  stability is `NA` with a warning.
+
+## A single object
+
+A prediction matrix may have a single row. The returned aggregate and
+`object_stability` then refer to that object, provided it has at least two
+non-missing predictions.
+
+## Limitations
+
+- Stability is a property of the model and the data, not of APS. The package
+  only analyses the predictions you supply.
+- Estimates from fewer than five repetitions are unreliable; APS warns in that
+  case.
+- `psi` requires a prediction space of out-of-sample predictions. In-sample
+  training predictions are optimistically biased.
+- Negative stabilities are possible, especially for `phi` when the model's
+  predictions vary more than the training responses. Small negative `psi`
+  values can also arise from sampling variation; large negative values suggest
+  that the prediction space and the test predictions do not describe the same
+  model.
+
+## Reference
+
+Lange, T. M., Schmitt, A. O., & Heinrich, F. A General Framework for Stability
+Assessment of Non-Deterministic Prediction Models. Preprint.
+<https://doi.org/10.21203/rs.3.rs-10317283/v1>

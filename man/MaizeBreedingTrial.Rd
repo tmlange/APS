@@ -28,6 +28,10 @@
   }
 }
 }
+\usage{
+phenotype
+genotype
+}
 \description{
 A simulated maize breeding data set consisting of phenotypic and genotypic
 information for a set of individuals. The data are split into two objects:

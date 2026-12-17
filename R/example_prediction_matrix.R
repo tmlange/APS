@@ -23,5 +23,9 @@
 #' @source Created from the \code{genotype} and \code{phenotype} data sets
 #'   included in the package, using repeated random forest predictions
 #'   (10 repetitions, seed set to 123 for reproducibility).
+#'
+#' @usage
+#' example_prediction_matrix
+#' example_prediction_space
 "example_prediction_matrix"
 "example_prediction_space"
